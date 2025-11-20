@@ -578,7 +578,6 @@ def create_football_page():
                                 df_clean.sample(min(1000, len(df_clean))),
                                 x='HomeShots',
                                 y='FullTimeHomeGoals',
-                                trendline="ols",
                                 title="Relation Tirs - Buts (Domicile)",
                                 labels={'HomeShots': 'Tirs', 'FullTimeHomeGoals': 'Buts'},
                                 opacity=0.5

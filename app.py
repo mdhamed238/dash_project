@@ -22,14 +22,11 @@ from threading import Timer
 import os
 import webbrowser
 
-# ============================================================================
-# CHARGEMENT ET PRÉPARATION DES DONNÉES
-# ============================================================================
-
-print("📊 Chargement des données EPL...")
+# Data loading and preparation
+print("Loading EPL data...")
 df_original = pd.read_csv('epl_final.csv')
 
-print("\n🧹 Nettoyage et préparation des données...")
+print("Cleaning and preparing data...")
 df = df_original.copy()
 
 # Convertir la date
@@ -40,27 +37,24 @@ df['Month'] = df['MatchDate'].dt.month
 # Variables numériques
 numeric_columns = df.select_dtypes(include=[np.number]).columns.tolist()
 
-# Nettoyage
-df_clean = df.dropna(thresh=len(df.columns)*0.7)
+# Data cleaning
+df_clean = df.dropna(thresh=int(len(df.columns)*0.7))
 for col in numeric_columns:
     if df_clean[col].isnull().sum() > 0:
         df_clean[col].fillna(df_clean[col].median(), inplace=True)
 
-# ============================================================================
-# ANALYSES STATISTIQUES SPÉCIFIQUES AU FOOTBALL
-# ============================================================================
+# Football-specific analyses
+print("Performing football-specific analyses...")
 
-print("\n⚽ Analyses spécifiques au football...")
-
-# 1. Avantage du domicile
+# Home advantage calculation
 home_wins = len(df_clean[df_clean['FullTimeResult'] == 'H'])
 away_wins = len(df_clean[df_clean['FullTimeResult'] == 'A'])
 draws = len(df_clean[df_clean['FullTimeResult'] == 'D'])
 home_advantage = (home_wins / len(df_clean)) * 100
 
-print(f"  Avantage domicile: {home_advantage:.1f}% de victoires à domicile")
+print(f"  Home advantage: {home_advantage:.1f}% home wins")
 
-# 2. Statistiques par équipe (performance domicile/extérieur)
+# Team statistics (home/away performance)
 teams = pd.concat([df_clean['HomeTeam'], df_clean['AwayTeam']]).unique()
 
 team_stats = []
@@ -85,11 +79,11 @@ df_teams['TotalWins'] = df_teams['HomeWins'] + df_teams['AwayWins']
 df_teams['WinRate'] = (df_teams['TotalWins'] / df_teams['TotalMatches']) * 100
 df_teams = df_teams.sort_values('WinRate', ascending=False)
 
-# 3. Efficacité offensive (Goals / Shots)
+# Offensive efficiency (Goals / Shots)
 df_clean['HomeEfficiency'] = df_clean['FullTimeHomeGoals'] / (df_clean['HomeShots'] + 0.1)
 df_clean['AwayEfficiency'] = df_clean['FullTimeAwayGoals'] / (df_clean['AwayShots'] + 0.1)
 
-# 4. Tendances par saison
+# Season trends
 season_stats = df_clean.groupby('Season').agg({
     'FullTimeHomeGoals': 'mean',
     'FullTimeAwayGoals': 'mean',
@@ -99,30 +93,27 @@ season_stats = df_clean.groupby('Season').agg({
     'HomeRedCards': 'mean'
 }).reset_index()
 
-# ============================================================================
-# ANALYSES STATISTIQUES AVANCÉES
-# ============================================================================
+# Advanced statistical analyses
+print("Performing advanced statistical analyses...")
 
-print("\n📊 Analyses statistiques avancées...")
-
-# Colonnes pour l'analyse
+# Columns for analysis
 analysis_columns = ['FullTimeHomeGoals', 'FullTimeAwayGoals', 'HomeShots', 'AwayShots',
                     'HomeShotsOnTarget', 'AwayShotsOnTarget', 'HomeCorners', 'AwayCorners',
                     'HomeFouls', 'AwayFouls']
 
-# Statistiques manuelles
+# Manual statistics calculation
 stats_dict = {}
 for col in analysis_columns:
     stats_dict[col] = {
         'mean': np.mean(df_clean[col]),
         'variance': np.var(df_clean[col]),
         'std': np.std(df_clean[col]),
-        'mad': np.mean(np.abs(df_clean[col] - np.mean(df_clean[col]))),
+        'mad': np.mean(np.abs(df_clean[col] - float(np.mean(df_clean[col])))),
         'median': np.median(df_clean[col])
     }
 stats_df = pd.DataFrame(stats_dict).T
 
-# Test de normalité
+# Normality tests
 normality_tests = {}
 for col in analysis_columns[:5]:
     sample = df_clean[col].dropna().sample(min(5000, len(df_clean[col])))
@@ -130,27 +121,24 @@ for col in analysis_columns[:5]:
     normality_tests[col] = {'statistic': stat, 'p_value': p_value, 'normal': p_value > 0.05}
 normality_df = pd.DataFrame(normality_tests).T
 
-# Corrélations
+# Correlations
 correlation_pearson = df_clean[analysis_columns].corr(method='pearson')
 correlation_spearman = df_clean[analysis_columns].corr(method='spearman')
 
-# Bootstrapping pour estimation de la moyenne des buts
-print("\n🎲 Bootstrapping pour estimation de la moyenne des buts...")
+# Bootstrapping for mean estimation
+print("Bootstrapping for mean estimation...")
 n_bootstrap = 1000
 bootstrap_means = []
 for _ in range(n_bootstrap):
     sample = df_clean['FullTimeHomeGoals'].sample(len(df_clean), replace=True)
     bootstrap_means.append(sample.mean())
 bootstrap_ci = np.percentile(bootstrap_means, [2.5, 97.5])
-print(f"  IC 95% pour la moyenne des buts à domicile: [{bootstrap_ci[0]:.3f}, {bootstrap_ci[1]:.3f}]")
+print(f"  95% CI for home goals mean: [{bootstrap_ci[0]:.3f}, {bootstrap_ci[1]:.3f}]")
 
-# ============================================================================
-# CLUSTERING
-# ============================================================================
+# Clustering analysis
+print("Performing clustering analysis...")
 
-print("\n🎯 Analyse de clustering...")
-
-# Préparer les données
+# Prepare data
 features_for_clustering = df_clean[analysis_columns].copy()
 scaler = StandardScaler()
 features_scaled = scaler.fit_transform(features_for_clustering)
@@ -169,22 +157,19 @@ for n in n_clusters_range:
 
 best_k = max(kmeans_results.keys(), key=lambda k: kmeans_results[k]['score'])
 df_clean['cluster_kmeans'] = kmeans_results[best_k]['labels']
-print(f"  Meilleur K: {best_k} (Silhouette: {kmeans_results[best_k]['score']:.3f})")
+print(f"  Best K: {best_k} (Silhouette: {kmeans_results[best_k]['score']:.3f})")
 
-# DBSCAN
+# DBSCAN clustering
 dbscan = DBSCAN(eps=0.5, min_samples=5)
 df_clean['cluster_dbscan'] = dbscan.fit_predict(features_scaled)
 n_clusters_dbscan = len(set(df_clean['cluster_dbscan'])) - (1 if -1 in df_clean['cluster_dbscan'] else 0)
 
-# GMM
+# Gaussian Mixture Model
 gmm = BayesianGaussianMixture(n_components=best_k, random_state=42)
 df_clean['cluster_gmm'] = gmm.fit_predict(features_scaled)
 
-# ============================================================================
-# RÉDUCTION DE DIMENSION
-# ============================================================================
-
-print("\n🗺️ Réduction de dimension...")
+# Dimensionality reduction
+print("Performing dimensionality reduction...")
 
 # PCA
 pca = PCA(n_components=min(3, len(analysis_columns)))
@@ -193,7 +178,7 @@ df_clean['pca_1'] = pca_result[:, 0]
 df_clean['pca_2'] = pca_result[:, 1]
 explained_variance = pca.explained_variance_ratio_
 
-# t-SNE (sur échantillon pour performance)
+# t-SNE (on sample for performance)
 tsne = TSNE(n_components=2, random_state=42, perplexity=30, max_iter=1000)
 sample_size = min(1000, len(df_clean))
 tsne_result = tsne.fit_transform(features_scaled[:sample_size])
@@ -201,7 +186,7 @@ df_tsne = df_clean.iloc[:sample_size].copy()
 df_tsne['tsne_1'] = tsne_result[:, 0]
 df_tsne['tsne_2'] = tsne_result[:, 1]
 
-# PCA manuel
+# Manual PCA
 X_centered = features_scaled - features_scaled.mean(axis=0)
 cov_matrix = np.cov(X_centered.T)
 eigenvalues, eigenvectors = np.linalg.eig(cov_matrix)
@@ -210,51 +195,45 @@ eigenvalues = eigenvalues[idx]
 eigenvectors = eigenvectors[:, idx]
 pca_manual = np.dot(X_centered, eigenvectors[:, :2])
 
-print(f"  PCA variance expliquée (2D): {sum(explained_variance[:2])*100:.1f}%")
+print(f"  PCA explained variance (2D): {sum(explained_variance[:2])*100:.1f}%")
 
-# ============================================================================
-# ANALYSE DE GRAPHE (matchs entre équipes)
-# ============================================================================
+# Graph analysis (matches between teams)
+print("Performing graph analysis...")
 
-print("\n🕸️ Analyse de graphe des matchs...")
-
-# Créer un graphe NetworkX des matchs entre équipes
+# Create NetworkX graph of matches between teams
 G = nx.Graph()
 
-# Ajouter les équipes comme nœuds
+# Add teams as nodes
 for team in teams:
     G.add_node(team)
 
-# Ajouter les arêtes (matchs entre équipes)
+# Add edges (matches between teams)
 for _, row in df_clean.iterrows():
     if G.has_edge(row['HomeTeam'], row['AwayTeam']):
         G[row['HomeTeam']][row['AwayTeam']]['weight'] += 1
     else:
         G.add_edge(row['HomeTeam'], row['AwayTeam'], weight=1)
 
-# Métriques du graphe
+# Graph metrics
 degrees = dict(G.degree())
 betweenness = nx.betweenness_centrality(G)
 closeness = nx.closeness_centrality(G)
 
-# Ajouter au dataframe des équipes
+# Add to teams dataframe
 df_teams['Degree'] = df_teams['Team'].map(degrees)
 df_teams['Betweenness'] = df_teams['Team'].map(betweenness)
 df_teams['Closeness'] = df_teams['Team'].map(closeness)
 
-print(f"  Nombre de nœuds (équipes): {G.number_of_nodes()}")
-print(f"  Nombre d'arêtes (connexions): {G.number_of_edges()}")
-print(f"  Densité du graphe: {nx.density(G):.3f}")
+print(f"  Number of nodes (teams): {G.number_of_nodes()}")
+print(f"  Number of edges (connections): {G.number_of_edges()}")
+print(f"  Graph density: {nx.density(G):.3f}")
 
-# ============================================================================
-# CRÉATION DU DASHBOARD AVEC SIDEBAR
-# ============================================================================
-
-print("\n🎨 Création du dashboard avec navigation latérale...")
+# Dashboard creation with sidebar
+print("Creating dashboard with sidebar navigation...")
 
 app = Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP, dbc.icons.FONT_AWESOME], suppress_callback_exceptions=True)
 
-# Styles pour la sidebar
+# Sidebar styles
 SIDEBAR_STYLE = {
     "position": "fixed",
     "top": 0,
@@ -276,19 +255,19 @@ CONTENT_STYLE = {
 # Sidebar
 sidebar = html.Div(
     [
-        html.H2("⚽ EPL Analysis", className="display-6"),
+        html.H2("EPL Analysis", className="display-6"),
         html.Hr(style={"borderColor": "white"}),
-        html.P("Analyse complète du dataset", className="small"),
+        html.P("Complete dataset analysis", className="small"),
         dbc.Nav(
             [
-                dbc.NavLink("🏠 Vue d'ensemble", href="/", active="exact", style={"color": "white"}),
-                dbc.NavLink("📊 Statistiques", href="/stats", active="exact", style={"color": "white"}),
-                dbc.NavLink("⚽ Football", href="/football", active="exact", style={"color": "white"}),
-                dbc.NavLink("🔗 Corrélations", href="/correlations", active="exact", style={"color": "white"}),
-                dbc.NavLink("🎯 Clustering", href="/clustering", active="exact", style={"color": "white"}),
-                dbc.NavLink("🗺️ Réduction Dim.", href="/reduction", active="exact", style={"color": "white"}),
-                dbc.NavLink("🕸️ Graphe", href="/graph", active="exact", style={"color": "white"}),
-                dbc.NavLink("📈 Interactif", href="/interactive", active="exact", style={"color": "white"}),
+                dbc.NavLink([html.I(className="fas fa-home me-2"), "Overview"], href="/", active="exact", style={"color": "white"}),
+                dbc.NavLink([html.I(className="fas fa-chart-bar me-2"), "Statistics"], href="/stats", active="exact", style={"color": "white"}),
+                dbc.NavLink([html.I(className="fas fa-futbol me-2"), "Football"], href="/football", active="exact", style={"color": "white"}),
+                dbc.NavLink([html.I(className="fas fa-project-diagram me-2"), "Correlations"], href="/correlations", active="exact", style={"color": "white"}),
+                dbc.NavLink([html.I(className="fas fa-object-group me-2"), "Clustering"], href="/clustering", active="exact", style={"color": "white"}),
+                dbc.NavLink([html.I(className="fas fa-compress me-2"), "Dimension Reduction"], href="/reduction", active="exact", style={"color": "white"}),
+                dbc.NavLink([html.I(className="fas fa-network-wired me-2"), "Graph"], href="/graph", active="exact", style={"color": "white"}),
+                dbc.NavLink([html.I(className="fas fa-sliders-h me-2"), "Interactive"], href="/interactive", active="exact", style={"color": "white"}),
             ],
             vertical=True,
             pills=True,
@@ -297,54 +276,52 @@ sidebar = html.Div(
     style=SIDEBAR_STYLE,
 )
 
-# Contenu principal
+# Main content
 content = html.Div(id="page-content", style=CONTENT_STYLE)
 
 app.layout = html.Div([dcc.Location(id="url"), sidebar, content])
 
-# ============================================================================
-# PAGES DU DASHBOARD
-# ============================================================================
+# Dashboard pages
 
 def create_overview_page():
-    """Page d'accueil avec vue d'ensemble"""
+    """Overview page with general statistics"""
     return dbc.Container([
-        html.H1("🏆 Analyse Complète du Dataset EPL", className="text-center mb-4"),
+        html.H1([html.I(className="fas fa-trophy me-3"), "EPL Dataset Complete Analysis"], className="text-center mb-4"),
         
         dbc.Row([
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H3("📊", className="text-center"),
+                        html.H3(html.I(className="fas fa-database"), className="text-center"),
                         html.H4(f"{len(df_clean):,}", className="text-center"),
-                        html.P("Matchs analysés", className="text-center text-muted")
+                        html.P("Matches analyzed", className="text-center text-muted")
                     ])
                 ], color="primary", outline=True)
             ], width=3),
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H3("🏟️", className="text-center"),
+                        html.H3(html.I(className="fas fa-users"), className="text-center"),
                         html.H4(f"{len(teams)}", className="text-center"),
-                        html.P("Équipes", className="text-center text-muted")
+                        html.P("Teams", className="text-center text-muted")
                     ])
                 ], color="success", outline=True)
             ], width=3),
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H3("📅", className="text-center"),
+                        html.H3(html.I(className="fas fa-calendar-alt"), className="text-center"),
                         html.H4(f"{len(df_clean['Season'].unique())}", className="text-center"),
-                        html.P("Saisons", className="text-center text-muted")
+                        html.P("Seasons", className="text-center text-muted")
                     ])
                 ], color="info", outline=True)
             ], width=3),
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H3("⚽", className="text-center"),
+                        html.H3(html.I(className="fas fa-futbol"), className="text-center"),
                         html.H4(f"{df_clean['FullTimeHomeGoals'].sum() + df_clean['FullTimeAwayGoals'].sum():.0f}", className="text-center"),
-                        html.P("Buts totaux", className="text-center text-muted")
+                        html.P("Total goals", className="text-center text-muted")
                     ])
                 ], color="warning", outline=True)
             ], width=3),
@@ -354,23 +331,23 @@ def create_overview_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("📋 Résumé du Dataset", className="mb-3"),
-                        html.P(f"✅ Période: {df_clean['Season'].min()} - {df_clean['Season'].max()}"),
-                        html.P(f"✅ Variables numériques: {len(numeric_columns)}"),
-                        html.P(f"✅ Avantage domicile: {home_advantage:.1f}%"),
-                        html.P(f"✅ Moyenne buts/match: {(df_clean['FullTimeHomeGoals'].mean() + df_clean['FullTimeAwayGoals'].mean()):.2f}"),
+                        html.H4([html.I(className="fas fa-info-circle me-2"), "Dataset Summary"], className="mb-3"),
+                        html.P(f"Period: {df_clean['Season'].min()} - {df_clean['Season'].max()}"),
+                        html.P(f"Numeric variables: {len(numeric_columns)}"),
+                        html.P(f"Home advantage: {home_advantage:.1f}%"),
+                        html.P(f"Average goals/match: {(df_clean['FullTimeHomeGoals'].mean() + df_clean['FullTimeAwayGoals'].mean()):.2f}"),
                     ])
                 ])
             ], width=6),
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("🎯 Analyses Disponibles", className="mb-3"),
-                        html.P("📊 Statistiques descriptives avancées"),
-                        html.P("⚽ Analyses spécifiques au football"),
-                        html.P("🎯 Clustering (K-Means, DBSCAN, GMM)"),
-                        html.P("🗺️ Réduction de dimension (PCA, t-SNE)"),
-                        html.P("🕸️ Analyse de graphe NetworkX"),
+                        html.H4([html.I(className="fas fa-list-ul me-2"), "Available Analyses"], className="mb-3"),
+                        html.P([html.I(className="fas fa-check me-2"), "Advanced descriptive statistics"]),
+                        html.P([html.I(className="fas fa-check me-2"), "Football-specific analyses"]),
+                        html.P([html.I(className="fas fa-check me-2"), "Clustering (K-Means, DBSCAN, GMM)"]),
+                        html.P([html.I(className="fas fa-check me-2"), "Dimensionality reduction (PCA, t-SNE)"]),
+                        html.P([html.I(className="fas fa-check me-2"), "NetworkX graph analysis"]),
                     ])
                 ])
             ], width=6),
@@ -380,12 +357,12 @@ def create_overview_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("📊 Distribution des Résultats", className="mb-3"),
+                        html.H4([html.I(className="fas fa-chart-pie me-2"), "Results Distribution"], className="mb-3"),
                         dcc.Graph(
                             figure=px.pie(
                                 values=[home_wins, away_wins, draws],
-                                names=['Victoires Domicile', 'Victoires Extérieur', 'Matchs Nuls'],
-                                title="Répartition des résultats",
+                                names=['Home Wins', 'Away Wins', 'Draws'],
+                                title="Results distribution",
                                 color_discrete_sequence=['#1f77b4', '#ff7f0e', '#2ca02c']
                             )
                         )
@@ -395,16 +372,16 @@ def create_overview_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("⚽ Évolution Moyenne Buts/Match", className="mb-3"),
+                        html.H4([html.I(className="fas fa-chart-line me-2"), "Average Goals/Match Evolution"], className="mb-3"),
                         dcc.Graph(
                             figure=go.Figure([
                                 go.Scatter(x=season_stats['Season'], 
                                           y=season_stats['FullTimeHomeGoals'],
-                                          name='Domicile', mode='lines+markers'),
+                                          name='Home', mode='lines+markers'),
                                 go.Scatter(x=season_stats['Season'],
                                           y=season_stats['FullTimeAwayGoals'],
-                                          name='Extérieur', mode='lines+markers')
-                            ]).update_layout(title="Buts moyens par saison", xaxis_title="Saison", yaxis_title="Buts moyens")
+                                          name='Away', mode='lines+markers')
+                            ]).update_layout(title="Average goals per season", xaxis_title="Season", yaxis_title="Average goals")
                         )
                     ])
                 ])
@@ -413,15 +390,15 @@ def create_overview_page():
     ], fluid=True)
 
 def create_stats_page():
-    """Page des statistiques descriptives"""
+    """Descriptive statistics page"""
     return dbc.Container([
-        html.H1("📊 Statistiques Descriptives", className="mb-4"),
+        html.H1([html.I(className="fas fa-chart-bar me-3"), "Descriptive Statistics"], className="mb-4"),
         
         dbc.Row([
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("📐 Statistiques Manuelles", className="mb-3"),
+                        html.H4([html.I(className="fas fa-calculator me-2"), "Manual Statistics"], className="mb-3"),
                         dash_table.DataTable(
                             data=stats_df.reset_index().rename(columns={'index': 'Variable'}).to_dict('records'),
                             columns=[{"name": i, "id": i} for i in ['Variable', 'mean', 'variance', 'std', 'mad', 'median']],
@@ -442,7 +419,7 @@ def create_stats_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("🔬 Tests de Normalité (Shapiro-Wilk)", className="mb-3"),
+                        html.H4([html.I(className="fas fa-flask me-2"), "Normality Tests (Shapiro-Wilk)"], className="mb-3"),
                         dash_table.DataTable(
                             data=normality_df.reset_index().rename(columns={'index': 'Variable'}).to_dict('records'),
                             columns=[{"name": i, "id": i} for i in ['Variable', 'statistic', 'p_value', 'normal']],
@@ -466,7 +443,7 @@ def create_stats_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("📊 Distributions (Histogrammes)", className="mb-3"),
+                        html.H4([html.I(className="fas fa-chart-area me-2"), "Distributions (Histograms)"], className="mb-3"),
                         dcc.Graph(
                             figure=make_subplots(
                                 rows=2, cols=2,
@@ -494,16 +471,16 @@ def create_stats_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("🎲 Bootstrapping - Distribution des Moyennes", className="mb-3"),
-                        html.P(f"Intervalle de confiance à 95%: [{bootstrap_ci[0]:.3f}, {bootstrap_ci[1]:.3f}]"),
+                        html.H4([html.I(className="fas fa-random me-2"), "Bootstrapping - Mean Distribution"], className="mb-3"),
+                        html.P(f"95% confidence interval: [{bootstrap_ci[0]:.3f}, {bootstrap_ci[1]:.3f}]"),
                         dcc.Graph(
                             figure=px.histogram(
                                 x=bootstrap_means,
                                 nbins=50,
-                                title="Distribution des moyennes bootstrappées (Buts à domicile)",
-                                labels={'x': 'Moyenne', 'y': 'Fréquence'}
-                            ).add_vline(x=bootstrap_ci[0], line_dash="dash", line_color="red", annotation_text="IC 2.5%")
-                             .add_vline(x=bootstrap_ci[1], line_dash="dash", line_color="red", annotation_text="IC 97.5%")
+                                title="Bootstrapped means distribution (Home goals)",
+                                labels={'x': 'Mean', 'y': 'Frequency'}
+                            ).add_vline(x=bootstrap_ci[0], line_dash="dash", line_color="red", annotation_text="CI 2.5%")
+                             .add_vline(x=bootstrap_ci[1], line_dash="dash", line_color="red", annotation_text="CI 97.5%")
                         )
                     ])
                 ])
@@ -512,13 +489,13 @@ def create_stats_page():
     ], fluid=True)
 
 def create_football_page():
-    """Page des analyses spécifiques au football"""
+    """Football-specific analyses page"""
     return dbc.Container([
-        html.H1("⚽ Analyses Spécifiques au Football", className="mb-4"),
+        html.H1([html.I(className="fas fa-futbol me-3"), "Football-Specific Analyses"], className="mb-4"),
         
         dbc.Row([
             dbc.Col([
-                html.Label("Sélectionner une équipe:"),
+                html.Label("Select a team:"),
                 dcc.Dropdown(
                     id='team-selector',
                     options=[{'label': team, 'value': team} for team in sorted(teams)],
@@ -527,7 +504,7 @@ def create_football_page():
                 )
             ], width=6),
             dbc.Col([
-                html.Label("Sélectionner une saison:"),
+                html.Label("Select a season:"),
                 dcc.Dropdown(
                     id='season-selector',
                     options=[{'label': s, 'value': s} for s in sorted(df_clean['Season'].unique())],
@@ -541,14 +518,14 @@ def create_football_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("🏆 Top 10 Équipes (Taux de Victoire)", className="mb-3"),
+                        html.H4([html.I(className="fas fa-trophy me-2"), "Top 10 Teams (Win Rate)"], className="mb-3"),
                         dcc.Graph(
                             figure=px.bar(
                                 df_teams.head(10),
                                 x='Team',
                                 y='WinRate',
-                                title="Taux de victoire des meilleures équipes",
-                                labels={'WinRate': 'Taux de victoire (%)', 'Team': 'Équipe'},
+                                title="Win rate of best teams",
+                                labels={'WinRate': 'Win rate (%)', 'Team': 'Team'},
                                 color='WinRate',
                                 color_continuous_scale='Blues'
                             )
@@ -562,7 +539,7 @@ def create_football_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("🏠 Performance Domicile vs Extérieur", className="mb-3"),
+                        html.H4([html.I(className="fas fa-home me-2"), "Home vs Away Performance"], className="mb-3"),
                         dcc.Graph(
                             id='team-home-away-chart'
                         )
@@ -572,14 +549,14 @@ def create_football_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("⚽ Efficacité Offensive", className="mb-3"),
+                        html.H4([html.I(className="fas fa-bullseye me-2"), "Offensive Efficiency"], className="mb-3"),
                         dcc.Graph(
                             figure=px.scatter(
                                 df_clean.sample(min(1000, len(df_clean))),
                                 x='HomeShots',
                                 y='FullTimeHomeGoals',
-                                title="Relation Tirs - Buts (Domicile)",
-                                labels={'HomeShots': 'Tirs', 'FullTimeHomeGoals': 'Buts'},
+                                title="Shots - Goals relation (Home)",
+                                labels={'HomeShots': 'Shots', 'FullTimeHomeGoals': 'Goals'},
                                 opacity=0.5
                             )
                         )
@@ -592,14 +569,14 @@ def create_football_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("📈 Évolution Temporelle", className="mb-3"),
+                        html.H4([html.I(className="fas fa-chart-line me-2"), "Temporal Evolution"], className="mb-3"),
                         dcc.Graph(
                             figure=px.line(
                                 season_stats,
                                 x='Season',
                                 y=['FullTimeHomeGoals', 'FullTimeAwayGoals'],
-                                title="Évolution des buts moyens par saison",
-                                labels={'value': 'Buts moyens', 'variable': 'Type'}
+                                title="Average goals evolution per season",
+                                labels={'value': 'Average goals', 'variable': 'Type'}
                             )
                         )
                     ])
@@ -609,13 +586,13 @@ def create_football_page():
     ], fluid=True)
 
 def create_correlations_page():
-    """Page des corrélations"""
+    """Correlations page"""
     return dbc.Container([
-        html.H1("🔗 Analyse des Corrélations", className="mb-4"),
+        html.H1([html.I(className="fas fa-project-diagram me-3"), "Correlation Analysis"], className="mb-4"),
         
         dbc.Row([
             dbc.Col([
-                html.Label("Type de corrélation:"),
+                html.Label("Correlation type:"),
                 dcc.Dropdown(
                     id='correlation-type',
                     options=[
@@ -632,7 +609,7 @@ def create_correlations_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("🔥 Heatmap de Corrélation", className="mb-3"),
+                        html.H4([html.I(className="fas fa-th me-2"), "Correlation Heatmap"], className="mb-3"),
                         dcc.Graph(id='correlation-heatmap')
                     ])
                 ])
@@ -643,7 +620,7 @@ def create_correlations_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("🎯 Top Corrélations Positives", className="mb-3"),
+                        html.H4([html.I(className="fas fa-arrow-up me-2"), "Top Positive Correlations"], className="mb-3"),
                         html.Div(id='top-positive-corr')
                     ])
                 ])
@@ -651,7 +628,7 @@ def create_correlations_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("🎯 Top Corrélations Négatives", className="mb-3"),
+                        html.H4([html.I(className="fas fa-arrow-down me-2"), "Top Negative Correlations"], className="mb-3"),
                         html.Div(id='top-negative-corr')
                     ])
                 ])
@@ -660,21 +637,21 @@ def create_correlations_page():
     ], fluid=True)
 
 def create_clustering_page():
-    """Page du clustering"""
+    """Clustering page"""
     return dbc.Container([
-        html.H1("🎯 Analyse de Clustering", className="mb-4"),
+        html.H1([html.I(className="fas fa-object-group me-3"), "Clustering Analysis"], className="mb-4"),
         
         dbc.Row([
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("📊 Silhouette Scores", className="mb-3"),
+                        html.H4([html.I(className="fas fa-chart-bar me-2"), "Silhouette Scores"], className="mb-3"),
                         dcc.Graph(
                             figure=go.Figure([
                                 go.Bar(x=list(n_clusters_range), y=silhouette_scores)
                             ]).update_layout(
-                                title="Score de silhouette par nombre de clusters",
-                                xaxis_title="Nombre de clusters",
+                                title="Silhouette score by number of clusters",
+                                xaxis_title="Number of clusters",
                                 yaxis_title="Silhouette Score"
                             )
                         )
@@ -684,12 +661,12 @@ def create_clustering_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("🔍 Méthodes de Clustering", className="mb-3"),
-                        html.P(f"✅ K-Means: {best_k} clusters (Silhouette: {kmeans_results[best_k]['score']:.3f})"),
-                        html.P(f"✅ DBSCAN: {n_clusters_dbscan} clusters"),
-                        html.P(f"✅ GMM: {best_k} composantes"),
+                        html.H4([html.I(className="fas fa-cogs me-2"), "Clustering Methods"], className="mb-3"),
+                        html.P([html.I(className="fas fa-check me-2"), f"K-Means: {best_k} clusters (Silhouette: {kmeans_results[best_k]['score']:.3f})"]),
+                        html.P([html.I(className="fas fa-check me-2"), f"DBSCAN: {n_clusters_dbscan} clusters"]),
+                        html.P([html.I(className="fas fa-check me-2"), f"GMM: {best_k} components"]),
                         html.Hr(),
-                        html.Label("Sélectionner méthode:"),
+                        html.Label("Select method:"),
                         dcc.Dropdown(
                             id='cluster-method',
                             options=[
@@ -709,7 +686,7 @@ def create_clustering_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("📊 Visualisation des Clusters", className="mb-3"),
+                        html.H4([html.I(className="fas fa-eye me-2"), "Cluster Visualization"], className="mb-3"),
                         dcc.Graph(id='cluster-visualization')
                     ])
                 ])
@@ -720,7 +697,7 @@ def create_clustering_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("📈 Statistiques par Cluster", className="mb-3"),
+                        html.H4([html.I(className="fas fa-table me-2"), "Statistics by Cluster"], className="mb-3"),
                         html.Div(id='cluster-stats')
                     ])
                 ])
@@ -729,33 +706,33 @@ def create_clustering_page():
     ], fluid=True)
 
 def create_reduction_page():
-    """Page de réduction de dimension"""
+    """Dimensionality reduction page"""
     return dbc.Container([
-        html.H1("🗺️ Réduction de Dimension", className="mb-4"),
+        html.H1([html.I(className="fas fa-compress me-3"), "Dimensionality Reduction"], className="mb-4"),
         
         dbc.Row([
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("📊 PCA - Variance Expliquée", className="mb-3"),
+                        html.H4([html.I(className="fas fa-percentage me-2"), "PCA - Explained Variance"], className="mb-3"),
                         dcc.Graph(
                             figure=go.Figure([
                                 go.Bar(
                                     x=[f'PC{i+1}' for i in range(len(explained_variance))],
                                     y=explained_variance * 100,
-                                    name='Variance individuelle'
+                                    name='Individual variance'
                                 ),
                                 go.Scatter(
                                     x=[f'PC{i+1}' for i in range(len(explained_variance))],
                                     y=np.cumsum(explained_variance) * 100,
-                                    name='Variance cumulée',
+                                    name='Cumulative variance',
                                     yaxis='y2'
                                 )
                             ]).update_layout(
-                                title="Variance expliquée par composante principale",
-                                xaxis_title="Composante",
-                                yaxis_title="Variance expliquée (%)",
-                                yaxis2=dict(title="Variance cumulée (%)", overlaying='y', side='right')
+                                title="Explained variance by principal component",
+                                xaxis_title="Component",
+                                yaxis_title="Explained variance (%)",
+                                yaxis2=dict(title="Cumulative variance (%)", overlaying='y', side='right')
                             )
                         )
                     ])
@@ -767,7 +744,7 @@ def create_reduction_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("🗺️ Visualisation PCA", className="mb-3"),
+                        html.H4([html.I(className="fas fa-map me-2"), "PCA Visualization"], className="mb-3"),
                         dcc.Graph(id='pca-scatter')
                     ])
                 ])
@@ -775,14 +752,14 @@ def create_reduction_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("🗺️ Visualisation t-SNE", className="mb-3"),
+                        html.H4([html.I(className="fas fa-map-marked me-2"), "t-SNE Visualization"], className="mb-3"),
                         dcc.Graph(
                             figure=px.scatter(
                                 df_tsne,
                                 x='tsne_1',
                                 y='tsne_2',
                                 color='cluster_kmeans',
-                                title="t-SNE (échantillon de 1000 matchs)",
+                                title="t-SNE (sample of 1000 matches)",
                                 labels={'cluster_kmeans': 'Cluster'},
                                 color_continuous_scale='viridis'
                             )
@@ -796,7 +773,7 @@ def create_reduction_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("🔧 PCA Manuel vs Sklearn", className="mb-3"),
+                        html.H4([html.I(className="fas fa-code-branch me-2"), "Manual PCA vs Sklearn"], className="mb-3"),
                         dcc.Graph(
                             figure=go.Figure([
                                 go.Scatter(
@@ -810,11 +787,11 @@ def create_reduction_page():
                                     x=pca_manual[:1000, 0],
                                     y=pca_manual[:1000, 1],
                                     mode='markers',
-                                    name='PCA Manuel',
+                                    name='Manual PCA',
                                     opacity=0.5
                                 )
                             ]).update_layout(
-                                title="Comparaison PCA Sklearn vs Manuel",
+                                title="Sklearn vs Manual PCA comparison",
                                 xaxis_title="PC1",
                                 yaxis_title="PC2"
                             )
@@ -826,26 +803,26 @@ def create_reduction_page():
     ], fluid=True)
 
 def create_graph_page():
-    """Page d'analyse de graphe"""
+    """Graph analysis page"""
     return dbc.Container([
-        html.H1("🕸️ Analyse de Graphe (NetworkX)", className="mb-4"),
+        html.H1([html.I(className="fas fa-network-wired me-3"), "Graph Analysis (NetworkX)"], className="mb-4"),
         
         dbc.Row([
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("📊 Métriques du Graphe", className="mb-3"),
-                        html.P(f"🏟️ Nombre d'équipes (nœuds): {G.number_of_nodes()}"),
-                        html.P(f"🔗 Nombre de connexions: {G.number_of_edges()}"),
-                        html.P(f"📏 Densité: {nx.density(G):.4f}"),
-                        html.P(f"📊 Degré moyen: {sum(dict(G.degree()).values()) / G.number_of_nodes():.2f}"),
+                        html.H4([html.I(className="fas fa-info-circle me-2"), "Graph Metrics"], className="mb-3"),
+                        html.P([html.I(className="fas fa-users me-2"), f"Number of teams (nodes): {G.number_of_nodes()}"]),
+                        html.P([html.I(className="fas fa-link me-2"), f"Number of connections: {G.number_of_edges()}"]),
+                        html.P([html.I(className="fas fa-chart-area me-2"), f"Density: {nx.density(G):.4f}"]),
+                        html.P([html.I(className="fas fa-chart-bar me-2"), f"Average degree: {sum(degrees.values()) / G.number_of_nodes():.2f}"]),
                     ])
                 ])
             ], width=4),
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("🎯 Top 5 - Degré", className="mb-3"),
+                        html.H4([html.I(className="fas fa-sort-numeric-down me-2"), "Top 5 - Degree"], className="mb-3"),
                         html.Div([
                             html.P(f"{i+1}. {team}: {deg}") 
                             for i, (team, deg) in enumerate(sorted(degrees.items(), key=lambda x: x[1], reverse=True)[:5])
@@ -856,7 +833,7 @@ def create_graph_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("🎯 Top 5 - Betweenness", className="mb-3"),
+                        html.H4([html.I(className="fas fa-project-diagram me-2"), "Top 5 - Betweenness"], className="mb-3"),
                         html.Div([
                             html.P(f"{i+1}. {team}: {bet:.4f}") 
                             for i, (team, bet) in enumerate(sorted(betweenness.items(), key=lambda x: x[1], reverse=True)[:5])
@@ -870,13 +847,13 @@ def create_graph_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("📊 Distribution des Degrés", className="mb-3"),
+                        html.H4([html.I(className="fas fa-chart-bar me-2"), "Degree Distribution"], className="mb-3"),
                         dcc.Graph(
                             figure=px.histogram(
                                 x=list(degrees.values()),
                                 nbins=20,
-                                title="Distribution des degrés des équipes",
-                                labels={'x': 'Degré', 'y': 'Fréquence'}
+                                title="Team degree distribution",
+                                labels={'x': 'Degree', 'y': 'Frequency'}
                             )
                         )
                     ])
@@ -885,7 +862,7 @@ def create_graph_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("🔗 Centralité vs Performance", className="mb-3"),
+                        html.H4([html.I(className="fas fa-chart-scatter me-2"), "Centrality vs Performance"], className="mb-3"),
                         dcc.Graph(
                             figure=px.scatter(
                                 df_teams,
@@ -893,8 +870,8 @@ def create_graph_page():
                                 y='WinRate',
                                 size='TotalGoals',
                                 hover_data=['Team'],
-                                title="Betweenness vs Taux de victoire",
-                                labels={'Betweenness': 'Centralité Betweenness', 'WinRate': 'Taux de victoire (%)'}
+                                title="Betweenness vs Win rate",
+                                labels={'Betweenness': 'Betweenness centrality', 'WinRate': 'Win rate (%)'}
                             )
                         )
                     ])
@@ -904,13 +881,13 @@ def create_graph_page():
     ], fluid=True)
 
 def create_interactive_page():
-    """Page interactive personnalisée"""
+    """Custom interactive page"""
     return dbc.Container([
-        html.H1("📈 Visualisation Interactive Personnalisée", className="mb-4"),
+        html.H1([html.I(className="fas fa-sliders-h me-3"), "Custom Interactive Visualization"], className="mb-4"),
         
         dbc.Row([
             dbc.Col([
-                html.Label("Axe X:"),
+                html.Label("X-axis:"),
                 dcc.Dropdown(
                     id='x-axis',
                     options=[{'label': col, 'value': col} for col in analysis_columns],
@@ -919,7 +896,7 @@ def create_interactive_page():
                 )
             ], width=3),
             dbc.Col([
-                html.Label("Axe Y:"),
+                html.Label("Y-axis:"),
                 dcc.Dropdown(
                     id='y-axis',
                     options=[{'label': col, 'value': col} for col in analysis_columns],
@@ -928,21 +905,21 @@ def create_interactive_page():
                 )
             ], width=3),
             dbc.Col([
-                html.Label("Couleur:"),
+                html.Label("Color:"),
                 dcc.Dropdown(
                     id='color-by',
                     options=[
                         {'label': 'K-Means', 'value': 'cluster_kmeans'},
                         {'label': 'DBSCAN', 'value': 'cluster_dbscan'},
                         {'label': 'GMM', 'value': 'cluster_gmm'},
-                        {'label': 'Résultat', 'value': 'FullTimeResult'}
+                        {'label': 'Result', 'value': 'FullTimeResult'}
                     ],
                     value='cluster_kmeans',
                     clearable=False
                 )
             ], width=3),
             dbc.Col([
-                html.Label("Taille échantillon:"),
+                html.Label("Sample size:"),
                 dcc.Slider(
                     id='sample-size',
                     min=100,
@@ -968,7 +945,7 @@ def create_interactive_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("📊 Comparaison de Variables", className="mb-3"),
+                        html.H4([html.I(className="fas fa-chart-area me-2"), "Variable Comparison"], className="mb-3"),
                         dcc.Graph(id='box-plot-comparison')
                     ])
                 ])
@@ -976,7 +953,7 @@ def create_interactive_page():
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        html.H4("📈 Violin Plot", className="mb-3"),
+                        html.H4([html.I(className="fas fa-music me-2"), "Violin Plot"], className="mb-3"),
                         dcc.Graph(id='violin-plot')
                     ])
                 ])
@@ -984,13 +961,11 @@ def create_interactive_page():
         ])
     ], fluid=True)
 
-# ============================================================================
-# CALLBACKS
-# ============================================================================
+# Callbacks
 
 @app.callback(Output("page-content", "children"), Input("url", "pathname"))
 def render_page_content(pathname):
-    """Router pour les différentes pages"""
+    """Route to different pages"""
     if pathname == "/":
         return create_overview_page()
     elif pathname == "/stats":
@@ -1008,9 +983,9 @@ def render_page_content(pathname):
     elif pathname == "/interactive":
         return create_interactive_page()
     return html.Div([
-        html.H1("404: Page non trouvée", className="text-danger"),
+        html.H1("404: Page not found", className="text-danger"),
         html.Hr(),
-        html.P(f"Le chemin {pathname} n'existe pas...")
+        html.P(f"Path {pathname} does not exist...")
     ])
 
 @app.callback(
@@ -1018,16 +993,16 @@ def render_page_content(pathname):
     Input('correlation-type', 'value')
 )
 def update_correlation_heatmap(corr_type):
-    """Mettre à jour la heatmap de corrélation"""
+    """Update correlation heatmap"""
     corr_matrix = correlation_pearson if corr_type == 'pearson' else correlation_spearman
     fig = px.imshow(
         corr_matrix,
-        labels=dict(color="Corrélation"),
+        labels=dict(color="Correlation"),
         x=corr_matrix.columns,
         y=corr_matrix.columns,
         color_continuous_scale='RdBu_r',
         aspect="auto",
-        title=f"Matrice de corrélation ({corr_type.capitalize()})"
+        title=f"Correlation matrix ({corr_type.capitalize()})"
     )
     return fig
 
@@ -1037,22 +1012,22 @@ def update_correlation_heatmap(corr_type):
     Input('correlation-type', 'value')
 )
 def update_top_correlations(corr_type):
-    """Afficher les top corrélations"""
+    """Display top correlations"""
     corr_matrix = correlation_pearson if corr_type == 'pearson' else correlation_spearman
     
-    # Extraire les corrélations (sans la diagonale)
+    # Extract correlations (without diagonal)
     corr_pairs = []
     for i in range(len(corr_matrix.columns)):
         for j in range(i+1, len(corr_matrix.columns)):
             corr_pairs.append((corr_matrix.columns[i], corr_matrix.columns[j], corr_matrix.iloc[i, j]))
     
-    # Trier
+    # Sort
     corr_pairs.sort(key=lambda x: x[2], reverse=True)
     
-    # Top positives
+    # Top positive
     top_pos = [html.P(f"{pair[0]} ↔ {pair[1]}: {pair[2]:.3f}") for pair in corr_pairs[:5]]
     
-    # Top négatives
+    # Top negative
     top_neg = [html.P(f"{pair[0]} ↔ {pair[1]}: {pair[2]:.3f}") for pair in corr_pairs[-5:]]
     
     return top_pos, top_neg
@@ -1062,7 +1037,7 @@ def update_top_correlations(corr_type):
     Input('cluster-method', 'value')
 )
 def update_pca_scatter(cluster_col):
-    """Mettre à jour le scatter PCA"""
+    """Update PCA scatter plot"""
     fig = px.scatter(
         df_clean,
         x='pca_1',
@@ -1080,7 +1055,7 @@ def update_pca_scatter(cluster_col):
     Input('cluster-method', 'value')
 )
 def update_cluster_visualization(cluster_col):
-    """Visualiser les clusters"""
+    """Visualize clusters"""
     fig = px.scatter(
         df_clean.sample(min(2000, len(df_clean))),
         x='pca_1',
@@ -1098,7 +1073,7 @@ def update_cluster_visualization(cluster_col):
     Input('cluster-method', 'value')
 )
 def update_cluster_stats(cluster_col):
-    """Statistiques par cluster"""
+    """Statistics by cluster"""
     cluster_stats = df_clean.groupby(cluster_col)[analysis_columns[:5]].mean().round(2)
     return dash_table.DataTable(
         data=cluster_stats.reset_index().to_dict('records'),
@@ -1113,14 +1088,14 @@ def update_cluster_stats(cluster_col):
     Input('team-selector', 'value')
 )
 def update_team_chart(team):
-    """Graphique performance domicile/extérieur pour une équipe"""
+    """Home/away performance chart for a team"""
     team_data = df_teams[df_teams['Team'] == team].iloc[0]
     
     fig = go.Figure([
-        go.Bar(name='Domicile', x=['Victoires', 'Buts'], y=[team_data['HomeWins'], team_data['HomeGoals']]),
-        go.Bar(name='Extérieur', x=['Victoires', 'Buts'], y=[team_data['AwayWins'], team_data['AwayGoals']])
+        go.Bar(name='Home', x=['Wins', 'Goals'], y=[team_data['HomeWins'], team_data['HomeGoals']]),
+        go.Bar(name='Away', x=['Wins', 'Goals'], y=[team_data['AwayWins'], team_data['AwayGoals']])
     ])
-    fig.update_layout(title=f"Performance de {team}", barmode='group')
+    fig.update_layout(title=f"Performance of {team}", barmode='group')
     return fig
 
 @app.callback(
@@ -1133,7 +1108,7 @@ def update_team_chart(team):
      Input('sample-size', 'value')]
 )
 def update_interactive_plots(x_col, y_col, color_col, sample_size):
-    """Mettre à jour les graphiques interactifs"""
+    """Update interactive plots"""
     df_sample = df_clean.sample(min(sample_size, len(df_clean)))
     
     # Scatter plot
@@ -1153,7 +1128,7 @@ def update_interactive_plots(x_col, y_col, color_col, sample_size):
         df_sample,
         x=color_col,
         y=x_col,
-        title=f"Distribution de {x_col} par {color_col.replace('_', ' ').title()}",
+        title=f"Distribution of {x_col} by {color_col.replace('_', ' ').title()}",
         color=color_col
     )
     
@@ -1162,7 +1137,7 @@ def update_interactive_plots(x_col, y_col, color_col, sample_size):
         df_sample,
         x=color_col,
         y=y_col,
-        title=f"Distribution de {y_col} par {color_col.replace('_', ' ').title()}",
+        title=f"Distribution of {y_col} by {color_col.replace('_', ' ').title()}",
         color=color_col,
         box=True
     )
@@ -1170,24 +1145,20 @@ def update_interactive_plots(x_col, y_col, color_col, sample_size):
     return fig_scatter, fig_box, fig_violin
 
 
-
-
-# ============================================================================
-# LANCEMENT DU SERVEUR
-# ============================================================================
+# Server launch
 
 def open_browser():
-    """Ouvrir le navigateur automatiquement"""
+    """Open browser automatically"""
     if not os.environ.get("WERKZEUG_RUN_MAIN"):
         webbrowser.open_new('http://127.0.0.1:8050/')
 
 if __name__ == '__main__':
     print("\n" + "="*70)
-    print("🚀 Lancement du dashboard EPL amélioré...")
-    print("📱 URL: http://127.0.0.1:8050/")
-    print("📊 Navigation: Utilisez la sidebar pour explorer les différentes analyses")
-    print("⏹️  Pour arrêter: Ctrl+C")
+    print("Launching enhanced EPL dashboard...")
+    print("URL: http://127.0.0.1:8050/")
+    print("Navigation: Use sidebar to explore different analyses")
+    print("To stop: Ctrl+C")
     print("="*70 + "\n")
     
     Timer(1, open_browser).start()
-    app.run(debug=True, port=8050)
+    app.run(debug=True, port="8050")
